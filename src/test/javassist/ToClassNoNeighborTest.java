@@ -19,7 +19,10 @@ import junit.framework.TestCase;
  * outright, throwing {@code InaccessibleObjectException} instead — an
  * ordinary exception a test can assert on directly. Both are the same root
  * cause: no same-package neighbor was available, so {@code DefineClassHelper}
- * fell back to reflection.
+ * fell back to reflection. On Java 16+ the fallback still succeeds when
+ * Burningwave Reflection and ToolFactory JVM Driver, which are test
+ * dependencies, are in the class path: {@code DefineClassHelper} then makes
+ * {@code ClassLoader#defineClass} accessible through them.
  */
 public class ToClassNoNeighborTest extends TestCase {
 
@@ -52,7 +55,8 @@ public class ToClassNoNeighborTest extends TestCase {
      * Expected outcome depends on the JDK (see class Javadoc); on Java 16+
      * it also depends on whether {@code --add-opens
      * java.base/java.lang=ALL-UNNAMED} was granted, detected via
-     * {@code Module.isOpen} so both outcomes are still asserted precisely.
+     * {@code Module.isOpen}, and on whether Burningwave Reflection is in the
+     * class path, so both outcomes are still asserted precisely.
      */
     public void testToClassWithoutDerivableNeighborStillUsesReflectiveFallback()
         throws Exception
@@ -65,7 +69,7 @@ public class ToClassNoNeighborTest extends TestCase {
             boolean javaLangOpened =
                     Object.class.getModule().isOpen("java.lang", ToClassNoNeighborTest.class.getModule());
 
-            if (javaLangOpened) {
+            if (javaLangOpened || isBurningwaveReflectionAvailable()) {
                 Class<?> loaded = generated.toClass();
                 assertEquals(Object.class, loaded.getSuperclass());
             }
@@ -84,6 +88,44 @@ public class ToClassNoNeighborTest extends TestCase {
         else {
             Class<?> loaded = generated.toClass();
             assertEquals(Object.class, loaded.getSuperclass());
+        }
+    }
+
+    /**
+     * Without a derivable neighbor, the reflective fallback defines the class
+     * on every JDK because Burningwave Reflection and ToolFactory JVM Driver
+     * are test dependencies. On Java 16+ without {@code --add-opens
+     * java.base/java.lang=ALL-UNNAMED} this passes only because
+     * {@code DefineClassHelper} makes {@code ClassLoader#defineClass}
+     * accessible through them.
+     */
+    public void testToClassWithoutDerivableNeighborUsesBurningwaveReflection()
+        throws Exception
+    {
+        assertTrue("Burningwave Reflection and ToolFactory JVM Driver should be in the class path",
+                   isBurningwaveReflectionAvailable());
+        ClassPool cp = ClassPool.getDefault();
+        CtClass generated = cp.makeClass(
+                "javassist.ToClassNoNeighborTest$BurningwaveGenerated");
+
+        Class<?> loaded = generated.toClass();
+
+        assertEquals(Object.class, loaded.getSuperclass());
+    }
+
+    /**
+     * Returns true if Burningwave Reflection and ToolFactory JVM Driver are
+     * in the class path.
+     */
+    private static boolean isBurningwaveReflectionAvailable() {
+        ClassLoader loader = ToClassNoNeighborTest.class.getClassLoader();
+        try {
+            Class.forName("org.burningwave.reflection.Facade", false, loader);
+            Class.forName("io.github.toolfactory.jvm.Driver", false, loader);
+            return true;
+        }
+        catch (ClassNotFoundException e) {
+            return false;
         }
     }
 
