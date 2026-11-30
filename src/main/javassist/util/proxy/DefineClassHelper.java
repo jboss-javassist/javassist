@@ -19,6 +19,7 @@ package javassist.util.proxy;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodHandles.Lookup;
+import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Method;
 import java.security.ProtectionDomain;
 import java.util.List;
@@ -210,7 +211,7 @@ public class DefineClassHelper {
             if (klass != DefineClassHelper.class && klass != this.getClass())
                 throw new IllegalAccessError("Access denied for caller.");
             try {
-                SecurityActions.setAccessible(defineClass, true);
+                makeAccessible(defineClass);
                 return (Class<?>) defineClass.invoke(loader, new Object[] {
                             name, b, off, len, protectionDomain
                 });
@@ -218,6 +219,65 @@ public class DefineClassHelper {
                 if (e instanceof ClassFormatError) throw (ClassFormatError) e;
                 if (e instanceof RuntimeException) throw (RuntimeException) e;
                 throw new CannotCompileException(e);
+            }
+        }
+
+        private static void makeAccessible(Method method) {
+            try {
+                SecurityActions.setAccessible(method, true);
+            }
+            catch (RuntimeException e) {
+                // On Java 16 or later, java.base does not open java.lang unless the JVM
+                // is started with --add-opens java.base/java.lang=ALL-UNNAMED.
+                if (!BurningwaveReflection.setAccessible(method))
+                    throw e;
+            }
+        }
+    }
+
+    /**
+     * Makes a member accessible through Burningwave Reflection
+     * ({@code org.burningwave:reflection}) when it is in the class path together
+     * with ToolFactory JVM Driver ({@code io.github.toolfactory:jvm-driver}).
+     * It is used only after {@code setAccessible} has failed and it is accessed
+     * through reflection, so Javassist does not depend on these libraries.
+     */
+    private static class BurningwaveReflection {
+        private static final Object facade;
+        private static final Method setAccessible;
+
+        static {
+            Object instance = null;
+            Method method = null;
+            try {
+                Class<?> facadeClass = Class.forName("org.burningwave.reflection.Facade", true,
+                                                     DefineClassHelper.class.getClassLoader());
+                Object candidate = facadeClass.getField("INSTANCE").get(null);
+                // the driver is null when ToolFactory JVM Driver is not available
+                if (facadeClass.getMethod("getDriver").invoke(candidate) != null) {
+                    method = facadeClass.getMethod("setAccessible",
+                                                   AccessibleObject.class, boolean.class);
+                    instance = candidate;
+                }
+            }
+            catch (Throwable t) {
+                // Burningwave Reflection is not available
+            }
+
+            facade = instance;
+            setAccessible = method;
+        }
+
+        static boolean setAccessible(AccessibleObject member) {
+            if (facade == null)
+                return false;
+
+            try {
+                setAccessible.invoke(facade, member, Boolean.TRUE);
+                return true;
+            }
+            catch (Throwable t) {
+                return false;
             }
         }
     }
@@ -239,8 +299,11 @@ public class DefineClassHelper {
      * Then it tries to use a {@code protected} method in {@code java.lang.ClassLoader}
      * via {@code PrivilegedAction}.  Since the latter approach is not available
      * any longer by default in Java 9 or later, the JVM argument
-     * {@code --add-opens java.base/java.lang=ALL-UNNAMED} must be given to the JVM.
-     * If this JVM argument cannot be given, {@link #toPublicClass(String,byte[])}
+     * {@code --add-opens java.base/java.lang=ALL-UNNAMED} must be given to the JVM,
+     * or Burningwave Reflection ({@code org.burningwave:reflection}) and
+     * ToolFactory JVM Driver ({@code io.github.toolfactory:jvm-driver}) must be
+     * in the class path, so that the method can be made accessible through them.
+     * If neither is possible, {@link #toPublicClass(String,byte[])}
      * should be used instead.
      * </p>
      *
