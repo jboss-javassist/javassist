@@ -4,6 +4,9 @@
 
 * GitHub PR #524 (Issue #443)
 
+* Issue #530: replaceClassName on a sealed class no longer produces an
+  invalid PermittedSubclasses attribute.
+
 ### version 3.33 on August 23, 2026
 
 * API changes suggested by `@waydeshi` and `@lucianjohnhouse`

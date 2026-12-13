@@ -65,18 +65,15 @@ public class PermittedSubclassesAttribute extends AttributeInfo {
 
 	@Override
 	public void write(DataOutputStream out) throws IOException {
-		out.writeShort(constPool.addUtf8Info(getName()));
 		int size = 2 + classes.size() * 2;
 		info = new byte[size];
 		ByteArray.write16bit(classes.size(), info, 0);
 		int pos = 2;
 		for (int clazz : classes) {
-			String className = constPool.getClassInfo(clazz);
-			ByteArray.write16bit(constPool.addClassInfo(className), info, pos);
+			ByteArray.write16bit(clazz, info, pos);
 			pos += 2;
 		}
-		out.writeInt(info.length);
-		out.write(info);
+		super.write(out);
 	}
 
 	@Override
@@ -102,7 +99,9 @@ public class PermittedSubclassesAttribute extends AttributeInfo {
 
 	@Override
 	void getRefClasses(Map<String, String> classnames) {
-		renameClass(classnames);
+		for (int clazz : classes) {
+			classnames.get(Descriptor.toJvmName(constPool.getClassInfo(clazz)));
+		}
 	}
 
 	/**
@@ -113,6 +112,11 @@ public class PermittedSubclassesAttribute extends AttributeInfo {
 		PermittedSubclassesAttribute attr = new PermittedSubclassesAttribute(newCp);
 		for(int clazz:classes) {
 			String name = constPool.getClassInfo(clazz);
+			if (classnames != null) {
+				String newName = classnames.get(Descriptor.toJvmName(name));
+				if (newName != null)
+					name = Descriptor.toJavaName(newName);
+			}
 			attr.addClass(name);
 		}
 		return attr;

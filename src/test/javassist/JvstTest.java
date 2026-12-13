@@ -1186,6 +1186,8 @@ public class JvstTest extends JvstTestRoot {
         suite.addTestSuite(test.javassist.bytecode.analysis.DomTreeTest.class);
         suite.addTestSuite(javassist.bytecode.SignatureAttributeTest.class);
         suite.addTestSuite(ToClassNoNeighborTest.class);
+        suite.addTestSuite(PermittedSubclassesTest.class);
+        suite.addTestSuite(javassist.bytecode.PermittedSubclassesAttributeTest.class);
         return suite;
     }
 }
