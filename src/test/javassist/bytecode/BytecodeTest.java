@@ -458,6 +458,27 @@ public class BytecodeTest extends TestCase {
                      attr.getPermittedSubclasses());
     }
 
+    public void testPermittedSubclassesGetRefClasses() throws Exception {
+        ClassFile cf = makeSealedClassFile();
+        AttributeInfo attr = cf.getAttribute(PermittedSubclassesAttribute.tag);
+        byte[] info = attr.get().clone();
+        int cpSize = cf.getConstPool().getSize();
+        final java.util.Set<String> keys = new java.util.HashSet<String>();
+        ClassMap cm = new ClassMap() {
+            private static final long serialVersionUID = 1L;
+            @Override
+            public String get(Object jvmClassName) {
+                keys.add((String)jvmClassName);
+                return null;
+            }
+        };
+        cf.getRefClasses(cm);
+        assertTrue(keys.contains("test1/Circle"));
+        assertTrue(keys.contains("test1/Square"));
+        assertTrue(java.util.Arrays.equals(info, attr.get()));
+        assertEquals(cpSize, cf.getConstPool().getSize());
+    }
+
     private static ClassFile makeSealedClassFile() {
         ClassFile cf = new ClassFile(true, "test1.Shape", null);
         PermittedSubclassesAttribute attr
