@@ -311,8 +311,7 @@ public abstract class CtBehavior extends CtMember {
                     mi.getAttribute(ParameterAnnotationsAttribute.invisibleTag);  
         ParameterAnnotationsAttribute ainfo2 = (ParameterAnnotationsAttribute)
                     mi.getAttribute(ParameterAnnotationsAttribute.visibleTag);  
-        return CtClassType.toAnnotationType(ignoreNotFound,
-                                            getDeclaringClass().getClassPool(),
+        return CtClassType.toAnnotationType(ignoreNotFound, getDeclaringClass(),
                                             ainfo, ainfo2, mi);
     }
 
