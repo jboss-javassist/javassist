@@ -709,42 +709,59 @@ class CtClassType extends CtClass {
        return annotations.toArray();
     }
 
-    static Object[][] toAnnotationType(boolean ignoreNotFound, ClassPool cp,
-                                       ParameterAnnotationsAttribute a1,
-                                       ParameterAnnotationsAttribute a2,
+    private static Annotation[][] parameterAnnotations(CtClass declaring, MethodInfo method,
+                                                        ParameterAnnotationsAttribute attr) {
+        if (attr == null)
+            return null;
+
+        Annotation[][] annotations = attr.getAnnotations();
+        if (!method.isConstructor())
+            return annotations;
+
+        // javac may omit the enclosing instance from either parameter annotation table.
+        String descriptor = method.getDescriptor();
+        if (annotations.length + 1 != Descriptor.numOfParameters(descriptor))
+            return annotations;
+
+        ClassFile cf = declaring.getClassFile2();
+        InnerClassesAttribute inner = (InnerClassesAttribute)cf.getAttribute(InnerClassesAttribute.tag);
+        int index = inner == null ? -1 : inner.find(cf.getName());
+        if (index < 0 || (inner.accessFlags(index) & AccessFlag.STATIC) != 0)
+            return annotations;
+
+        String outer = inner.outerClass(index);
+        if (outer == null || !descriptor.startsWith(Descriptor.of(outer), 1))
+            return annotations;
+
+        Annotation[][] aligned = new Annotation[annotations.length + 1][];
+        aligned[0] = new Annotation[0];
+        System.arraycopy(annotations, 0, aligned, 1, annotations.length);
+        return aligned;
+    }
+
+    static Object[][] toAnnotationType(boolean ignoreNotFound, CtClass declaring,
+                                       ParameterAnnotationsAttribute invisible,
+                                       ParameterAnnotationsAttribute visible,
                                        MethodInfo minfo)
         throws ClassNotFoundException
     {
-        int numParameters = 0;
-        if (a1 != null) 
-            numParameters = a1.numParameters();
+        ClassPool cp = declaring.getClassPool();
+        Annotation[][] a1 = parameterAnnotations(declaring, minfo, invisible);
+        Annotation[][] a2 = parameterAnnotations(declaring, minfo, visible);
+        int numParameters;
+        if (a1 != null)
+            numParameters = a1.length;
         else if (a2 != null)
-            numParameters = a2.numParameters();
+            numParameters = a2.length;
         else
             numParameters = Descriptor.numOfParameters(minfo.getDescriptor());
 
         Object[][] result = new Object[numParameters][];
         for (int i = 0; i < numParameters; i++) {
-            Annotation[] anno1, anno2;
-            int size1, size2;
-
-            if (a1 == null) {
-                anno1 = null;
-                size1 = 0;
-            }
-            else {
-                anno1 = a1.getAnnotations()[i];
-                size1 = anno1.length;
-            }
-
-            if (a2 == null) {
-                anno2 = null;
-                size2 = 0;
-            }
-            else {
-                anno2 = a2.getAnnotations()[i];
-                size2 = anno2.length;
-            }
+            Annotation[] anno1 = a1 == null ? null : a1[i];
+            Annotation[] anno2 = a2 == null ? null : a2[i];
+            int size1 = anno1 == null ? 0 : anno1.length;
+            int size2 = anno2 == null ? 0 : anno2.length;
 
             if (!ignoreNotFound){
                 result[i] = new Object[size1 + size2];

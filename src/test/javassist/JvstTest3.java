@@ -501,6 +501,56 @@ public class JvstTest3 extends JvstTestRoot {
         assertEquals(0, m2.getParameterAnnotations().length);
     }
 
+    public void testInnerConstructorParameterAnnotations() throws Exception {
+        CtConstructor ctor = sloader.get(ParamAnno.Inner.class.getName()).getDeclaredConstructors()[0];
+        assertEquals(4, ctor.getParameterTypes().length);
+        checkInnerParameterAnnotations(ctor);
+    }
+
+    private void checkInnerParameterAnnotations(CtConstructor ctor) throws Exception {
+        for (Object[][] annotations : new Object[][][] {
+                ctor.getParameterAnnotations(), ctor.getAvailableParameterAnnotations() }) {
+            assertEquals(4, annotations.length);
+            assertEquals(0, annotations[0].length);
+            assertEquals(1, annotations[1].length);
+            assertTrue(annotations[1][0] instanceof Deprecated);
+            assertEquals(0, annotations[2].length);
+            assertEquals(1, annotations[3].length);
+            assertTrue(annotations[3][0] instanceof ParamAnno.ClassOnly);
+        }
+    }
+
+    public void testInnerConstructorWithCompleteAnnotationTable() throws Exception {
+        ClassPool pool = new ClassPool(true);
+        CtConstructor ctor = pool.get(ParamAnno.Inner.class.getName()).getDeclaredConstructors()[0];
+        MethodInfo info = ctor.getMethodInfo2();
+        for (String tag : new String[] { ParameterAnnotationsAttribute.visibleTag,
+                                         ParameterAnnotationsAttribute.invisibleTag }) {
+            ParameterAnnotationsAttribute attr = (ParameterAnnotationsAttribute)info.getAttribute(tag);
+            Annotation[][] values = attr.getAnnotations();
+            if (values.length == 3) {
+                Annotation[][] full = new Annotation[4][];
+                full[0] = new Annotation[0];
+                System.arraycopy(values, 0, full, 1, values.length);
+                attr.setAnnotations(full);
+            }
+            checkInnerParameterAnnotations(ctor);
+        }
+    }
+
+    public void testExplicitEnclosingTypeParameter() throws Exception {
+        ClassPool pool = new ClassPool(true);
+        CtBehavior method = pool.get(ParamAnno.Inner.class.getName()).getDeclaredMethod("method");
+        CtBehavior ctor = pool.get(ParamAnno.StaticNested.class.getName()).getDeclaredConstructors()[0];
+        for (CtBehavior behavior : new CtBehavior[] { method, ctor }) {
+            ParameterAnnotationsAttribute attr = (ParameterAnnotationsAttribute)behavior
+                    .getMethodInfo2().getAttribute(ParameterAnnotationsAttribute.visibleTag);
+            attr.setAnnotations(new Annotation[][] { attr.getAnnotations()[0] });
+            assertTrue(behavior.getParameterAnnotations()[0][0] instanceof Deprecated);
+            assertTrue(behavior.getAvailableParameterAnnotations()[0][0] instanceof Deprecated);
+        }
+    }
+
     public void testSetModifiers() throws Exception {
         CtClass cc = sloader.get("test3.SetModifiers");
         try {
